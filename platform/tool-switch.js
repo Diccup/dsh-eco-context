@@ -1,14 +1,3 @@
-/*
- * ============================================================================
- * 本文件由 AI 辅助生成（AI-generated / AI-assisted）。
- *
- * 免责声明：
- *   本项目不对正确性、稳定性、适销性或特定用途适用性作任何明示或默示担保。
- *   使用本插件造成的任何直接或间接损失，作者与团队均不承担责任。
- *   请自行评估风险，并优先遵守所在地区的法律法规与服务商协议。
- *   完整声明见仓库根目录的 DISCLAIMER.md。
- * ============================================================================
- */
 /**
  * platform/tool-switch.js — 积木⑪：**工具开关（Tool Switch）—— 真关 / 真开**。
  *
@@ -28,7 +17,7 @@
  *   ① **只关了当次会话**：旧写法把 deny 挂在 `exec.agent.ctx` 这一个作用域上。
  *      换一个对话 = 新的 agent + 新的 scope，而 `view(scope)` 只沿 **scope 链**
  *      （自己 + 祖先）算可见面 —— 新 scope 根本看不到旧 scope 的 layer，
- *      于是工具在别的对话里照样在（实测：本对话关了 pwsh，换个对话还在）。
+ *      于是工具在别的对话里照样在（主人实测：本对话关了 pwsh，换个对话还在）。
  *   ② **重启即复原**：deny 登记表是进程内的 Map，进程一退就没了。
  *
  * 现在的两条腿：
@@ -138,17 +127,69 @@ export function createToolSwitch({ ctx, logger, stateFile } = {}) {
         }
     }
 
-    /** @param {any} agent @param {any} tools */
+    /**
+     * 读一个 agent 的真实工具面。
+     *
+     * ★★ 2026-12-26 修复（主人报「SWITCH 关不掉 pwsh」）：
+     *   旧写法 `tools.view(agent)` —— **宿主 `@deepseek-ai/dsh-tools` 里根本没有 `view()`**。
+     *   实测（解 app.asar 读 `dsh-tools/lib/index.js` 的方法表）：
+     *       有 restrict() / visible() / names() / registered() / get() / getAll()
+     *       **没有 view()，也没有 modeFor()**
+     *   于是这里每次都抛 TypeError → 被下面的 catch 吞成 undefined → 三个调用点全走"拿不到"：
+     *     · applyOne → 判 'unknown'，**根本不去调 restrict()**
+     *     · off      → 抛 NO_TOOLS_VIEW，**直接拒绝关**
+     *     · list     → 报"可见 0 个 / 可关 0 个"
+     *   持久清单里明明写着 pwsh，就是压不上 —— 这就是关不掉的根。
+     *
+     *   现在按宿主真签名组合，scope 传 agent 本身（宿主自用 `root.getAll(exec.agent)`、
+     *   `guards.chainLayers(exec.agent)` 即此约定）：
+     *     visible(agent) → Map<name, candidate>      这个 agent 现在看得到什么
+     *     names(agent)   → { restrictable, known }    什么可被关、什么存在
+     *   旧路径保留在前：宿主哪天真加了 view() 就照旧走它。
+     *
+     * @param {any} agent @param {any} tools
+     * @returns {{visible: Map<string, any>, knownNames: Set<string>, restrictableNames: Set<string>}|undefined}
+     */
     function viewOf(agent, tools) {
+        if (tools === undefined || tools === null)
+            return undefined;
+        // 旧路径：真存在才用（向后兼容宿主将来可能补的 view()）
         try {
-            return tools.view(agent);
+            if (typeof tools.view === 'function') {
+                const v = tools.view(agent);
+                if (v !== undefined && v !== null)
+                    return v;
+            }
+        }
+        catch { /* 落下去走宿主真 API */ }
+        try {
+            if (typeof tools.visible !== 'function')
+                return undefined;
+            const visible = tools.visible(agent);
+            const names = typeof tools.names === 'function' ? tools.names(agent) : undefined;
+            const restrictableNames = names?.restrictable instanceof Set ? names.restrictable : new Set();
+            const knownNames = names?.known instanceof Set
+                ? names.known
+                : new Set(visible instanceof Map ? visible.keys() : []);
+            return {
+                visible: visible instanceof Map ? visible : new Map(),
+                knownNames,
+                restrictableNames,
+            };
         }
         catch {
             return undefined;
         }
     }
 
-    /** @param {any} agent @param {any} tools */
+    /**
+     * 读工具面模式。
+     *
+     * ★ 2026-12-26 核实：宿主 `dsh-tools` **没有 `modeFor()`**，所以恒走 `'native'` 兜底。
+     *   这个兜底本身无害（本仓也只剩 native 一条路：`mode` 键早已退役），
+     *   但要让后来人知道"这不是开关" —— 别以为有个 mode 档位可切。
+     * @param {any} agent @param {any} tools
+     */
     function modeOf(agent, tools) {
         try {
             return typeof tools.modeFor === 'function' ? String(tools.modeFor(agent)) : 'native';

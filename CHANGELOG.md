@@ -4,6 +4,27 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.0.1] - 2026-12-26
+
+### 修复
+
+- **`ctx({op:"switch"})` 关不掉工具**（典型症状：`pwsh` 关不掉，`action:"list"` 报
+  `可见 0 个` 且每项都是 `=unknown`）。
+  根因：读面部 `viewOf()` 硬调了宿主不存在的 `tools.view()`，抛出的 `TypeError`
+  被外层 `catch` 吞成 `undefined`，于是 `applyOne` 判成 `unknown` 而不去调 `restrict()`，
+  `off` 抛 `NO_TOOLS_VIEW`，`list` 统计为 0。
+  改法：改用宿主真 API `tools.visible(agent)` + `tools.names(agent)` 组合，
+  **返回形状不变**，三个调用点零改动自动恢复。
+
+### 新增
+
+- `engine/verify/switch-semantics.mjs`：`op:switch` **读面部语义**常驻门（16 项）。
+  三层判据 —— ① 源码指纹（必须走 `tools.visible(`/`tools.names(`，不许残留 `return tools.view(`）
+  ② 行为语义（真跑 list/off/on，断言「可见 N>0」「关着 N≥1」「生效范围 → N 个会话已关」「无 `=unknown`」）
+  ③ 反向对照（旧写法在宿主真实形状下必然 `undefined`）。
+  这道门是为补 `op-probe` 的盲区：探针只断言"op 调得通"，对旧代码也返回 PASS，
+  而本次故障恰恰是"调得通、文案可读，但数字全是 0"。
+
 ## [1.0.0] - 2026-11-16
 
 首个公开发布版。

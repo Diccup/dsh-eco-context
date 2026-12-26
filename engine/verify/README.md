@@ -19,6 +19,7 @@
 | **ISC** 装机槽自检 | `node engine/verify/install-slot-check.mjs` | 5 项：两槽清单/SHA256/启动路径 import/③b 卡片/④ patch 形状 | ✅ 5/5 |
 | **拆干净机检**（2026-11-09 新增） | `node engine/verify/clean-split-check.mjs [--dir <包根>]` | §三-23：FP 的件零存在 + 活代码零 import + 文档面零教学 | ✅ 5/5 |
 | **op 抽真调用**（2026-11-09 新增） | `node engine/verify/op-probe.mjs [--pkg <包根>]` | §四-2：**13 op 各真调一发** + 反向判据（search 必须调不通） | ✅ 13/13 |
+| **switch 语义**（2026-12-26 新增） | `node engine/verify/switch-semantics.mjs [--dir <包根>]` | **读面部语义 16 项**：① 源码指纹（须走 `tools.visible(`/`tools.names(`）② 行为语义（`可见 N>0`/`关着 N≥1`/`生效范围 → N 个会话已关`/无 `=unknown`）③ 反向对照（旧写法必 undefined）。补 op-probe 的盲区：探针只断言"调得通"，对旧代码也绿 | ✅ 16/16 |
 
 > **2026-11-09 ④步 CTX 净身**（op:search 整条迁 FP）后的门数变化，如实记：
 > G9 12 → **11 项**（⑫ R1 冻结导出面退役，§三-10）；
